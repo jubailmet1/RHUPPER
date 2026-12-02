@@ -1,45 +1,3 @@
-name: GFS MFC & VIMFC Automated Pipeline
-
-on:
-  schedule:
-    # Runs every 6 hours (at 04:30, 10:30, 16:30, 22:30 UTC) ~4.5h after GFS cycles (00, 06, 12, 18 UTC)
-    - cron: '30 4,10,16,22 * * *'
-  workflow_dispatch:
-    inputs:
-      fhrs:
-        description: 'Forecast hours (comma-separated, e.g. 000,006,012,024)'
-        required: false
-        default: '000,006,012,024'
-      vectors:
-        description: 'Vector overlay (none, wind, flux)'
-        required: false
-        default: 'flux'
-
-permissions:
-  contents: write
-
-jobs:
-  run-mfc-pipeline:
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Setup Miniforge / Conda environment
-        uses: conda-incubator/setup-miniconda@v3
-        with:
-          auto-update-conda: true
-          python-version: '3.11'
-          channels: conda-forge
-          channel-priority: strict
-          activate-environment: weather-env
-
-      - name: Install geospatial & meteorological dependencies
-        shell: bash -el {0}
-        run: |
-          conda install -y -c conda-forge xarray cfgrib eccodes matplotlib cartopy scipy metpy numpy netcdf4 curl
-
       - name: Download latest GFS data & generate maps
         shell: bash -el {0}
         run: |
@@ -64,6 +22,10 @@ jobs:
 
           # Clean up raw GRIB2 files before committing
           rm -f *.grib2
+
+          # Ensure generated PNGs and NCs are moved into public/
+          mv -f *.png public/maps/ 2>/dev/null || true
+          mv -f *.nc public/data/ 2>/dev/null || true
 
       - name: Generate lightweight index.html viewer for Netlify
         shell: bash -el {0}
@@ -106,5 +68,5 @@ jobs:
         run: |
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git add public/
+          git add -f public/
           git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update GFS MFC/VIMFC maps [skip ci]" && git push)
