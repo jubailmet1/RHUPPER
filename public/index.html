@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>خرائط تقارب التدفق الرطوبي (MFC / VIMFC) - الخليج العربي</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
+    h1 { text-align: center; font-size: 1.5rem; margin-bottom: 10px; }
+    p.sub { text-align: center; color: #94a3b8; margin-bottom: 24px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 20px; max-width: 1500px; margin: auto; }
+    .card { background: #1e293b; border-radius: 10px; padding: 14px; border: 1px solid #334155; }
+    .card h3 { margin: 0 0 10px; font-size: 1.05rem; color: #38bdf8; }
+    .card img { width: 100%; border-radius: 6px; display: block; }
+  </style>
+</head>
+<body>
+  <h1>تحليل تقارب التدفق الرطوبي (GFS 0.25°) — الخليج العربي والجزيرة العربية</h1>
+  <p class="sub">تحديث تلقائي كل 6 ساعات via GitHub Actions + Netlify</p>
+  <div class="grid">
+    <div class="card"><h3>VIMFC — +00h</h3><img src="maps/vimfc_gfs_vertical_f000.png" alt="VIMFC f000"></div>
+    <div class="card"><h3>VIMFC — +06h</h3><img src="maps/vimfc_gfs_vertical_f006.png" alt="VIMFC f006"></div>
+    <div class="card"><h3>VIMFC — +12h</h3><img src="maps/vimfc_gfs_vertical_f012.png" alt="VIMFC f012"></div>
+    <div class="card"><h3>VIMFC — +24h</h3><img src="maps/vimfc_gfs_vertical_f024.png" alt="VIMFC f024"></div>
+    <div class="card"><h3>Surface MFC — +00h</h3><img src="maps/mfc_surface_gfs_surface_f000.png" alt="Surface MFC f000"></div>
+    <div class="card"><h3>Surface MFC — +06h</h3><img src="maps/mfc_surface_gfs_surface_f006.png" alt="Surface MFC f006"></div>
+    <div class="card"><h3>Surface MFC — +12h</h3><img src="maps/mfc_surface_gfs_surface_f012.png" alt="Surface MFC f012"></div>
+    <div class="card"><h3>Surface MFC — +24h</h3><img src="maps/mfc_surface_gfs_surface_f024.png" alt="Surface MFC f024"></div>
+  </div>
+</body>
+</html>
