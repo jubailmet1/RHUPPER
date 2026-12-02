@@ -364,11 +364,36 @@ def get_grid_deltas(ds):
     )
 
 
-def compute_surface_mfc(ds, smooth_sigma=0):
-    u = find_variable(ds, ["u10"]).values.astype(float)
-    v = find_variable(ds, ["v10"]).values.astype(float)
-    t2m = find_variable(ds, ["t2m"]).values.astype(float)
-    rh2m = find_variable(ds, ["r2"]).values.astype(float)
+def _load_10m_wind(ds, grib_path=None):
+    try:
+        u = find_variable(ds, ["u10", "10u", "u"]).values.astype(float)
+        v = find_variable(ds, ["v10", "10v", "v"]).values.astype(float)
+        return u, v
+    except KeyError:
+        if not grib_path:
+            raise
+
+    wind_ds = try_open_grib(
+        grib_path,
+        {"typeOfLevel": "heightAboveGround", "level": 10},
+    )
+    if wind_ds is None:
+        raise KeyError(
+            f"10m wind variables (u10/v10) not found in {grib_path}; "
+            f"available in main dataset={list(ds.data_vars)}"
+        )
+    try:
+        u = find_variable(wind_ds, ["u10", "10u", "u"]).values.astype(float)
+        v = find_variable(wind_ds, ["v10", "10v", "v"]).values.astype(float)
+        return u, v
+    finally:
+        wind_ds.close()
+
+
+def compute_surface_mfc(ds, smooth_sigma=0, grib_path=None):
+    u, v = _load_10m_wind(ds, grib_path=grib_path)
+    t2m = find_variable(ds, ["t2m", "2t", "t"]).values.astype(float)
+    rh2m = find_variable(ds, ["r2", "2r", "r"]).values.astype(float)
     surface_pressure = get_surface_pressure(ds)
 
     t_c = t2m - 273.15
@@ -758,7 +783,7 @@ def process_single_file(grib_path, args, out_png=None, out_nc=None):
         terrain_m = get_terrain_height_m(ds) if args.terrain else None
         time_sub, valid_utc, valid_ksa = extract_time_strings(ds)
 
-        res = compute_surface_mfc(ds, smooth_sigma=args.smooth)
+        res = compute_surface_mfc(ds, smooth_sigma=args.smooth, grib_path=grib_path)
         lon, lat = get_lat_lon(ds)
 
         if out_nc:
