@@ -1,0 +1,110 @@
+name: GFS MFC & VIMFC Automated Pipeline
+
+on:
+  schedule:
+    # Runs every 6 hours (at 04:30, 10:30, 16:30, 22:30 UTC) ~4.5h after GFS cycles (00, 06, 12, 18 UTC)
+    - cron: '30 4,10,16,22 * * *'
+  workflow_dispatch:
+    inputs:
+      fhrs:
+        description: 'Forecast hours (comma-separated, e.g. 000,006,012,024)'
+        required: false
+        default: '000,006,012,024'
+      vectors:
+        description: 'Vector overlay (none, wind, flux)'
+        required: false
+        default: 'flux'
+
+permissions:
+  contents: write
+
+jobs:
+  run-mfc-pipeline:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Miniforge / Conda environment
+        uses: conda-incubator/setup-miniconda@v3
+        with:
+          auto-update-conda: true
+          python-version: '3.11'
+          channels: conda-forge
+          channel-priority: strict
+          activate-environment: weather-env
+
+      - name: Install geospatial & meteorological dependencies
+        shell: bash -el {0}
+        run: |
+          conda install -y -c conda-forge xarray cfgrib eccodes matplotlib cartopy scipy metpy numpy netcdf4 curl
+
+      - name: Download latest GFS data & generate maps
+        shell: bash -el {0}
+        run: |
+          FHRS="${{ github.event.inputs.fhrs || '000,006,012,024' }}"
+          VECTORS="${{ github.event.inputs.vectors || 'flux' }}"
+
+          mkdir -p public/maps public/data
+
+          # 1. Download Vertical (Pressure levels) & Generate VIMFC maps
+          python mfc_gulf_v2.py --download vertical --auto-latest --fhrs "$FHRS" --out gfs_vertical
+          python mfc_gulf_v2.py --mode vertical \
+            --files gfs_vertical_f000.grib2,gfs_vertical_f006.grib2,gfs_vertical_f012.grib2,gfs_vertical_f024.grib2 \
+            --smooth 1 --vectors "$VECTORS" --isobars --terrain --stations \
+            --out public/maps/vimfc --nc-out public/data/vimfc
+
+          # 2. Download Surface & Generate Surface MFC maps
+          python mfc_gulf_v2.py --download surface --auto-latest --fhrs "$FHRS" --out gfs_surface
+          python mfc_gulf_v2.py --mode surface \
+            --files gfs_surface_f000.grib2,gfs_surface_f006.grib2,gfs_surface_f012.grib2,gfs_surface_f024.grib2 \
+            --smooth 1 --vectors wind --isobars --terrain --stations \
+            --out public/maps/mfc_surface --nc-out public/data/mfc_surface
+
+          # Clean up raw GRIB2 files before committing
+          rm -f *.grib2
+
+      - name: Generate lightweight index.html viewer for Netlify
+        shell: bash -el {0}
+        run: |
+          cat << 'EOF' > public/index.html
+          <!DOCTYPE html>
+          <html lang="ar" dir="rtl">
+          <head>
+            <meta charset="UTF-8" />
+            <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+            <title>خرائط تقارب التدفق الرطوبي (MFC / VIMFC) - الخليج العربي</title>
+            <style>
+              body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
+              h1 { text-align: center; font-size: 1.5rem; margin-bottom: 10px; }
+              p.sub { text-align: center; color: #94a3b8; margin-bottom: 24px; }
+              .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 20px; max-width: 1500px; margin: auto; }
+              .card { background: #1e293b; border-radius: 10px; padding: 14px; border: 1px solid #334155; }
+              .card h3 { margin: 0 0 10px; font-size: 1.05rem; color: #38bdf8; }
+              .card img { width: 100%; border-radius: 6px; display: block; }
+            </style>
+          </head>
+          <body>
+            <h1>تحليل تقارب التدفق الرطوبي (GFS 0.25°) — الخليج العربي والجزيرة العربية</h1>
+            <p class="sub">تحديث تلقائي كل 6 ساعات via GitHub Actions + Netlify</p>
+            <div class="grid">
+              <div class="card"><h3>VIMFC — +00h</h3><img src="maps/vimfc_gfs_vertical_f000.png" alt="VIMFC f000"></div>
+              <div class="card"><h3>VIMFC — +06h</h3><img src="maps/vimfc_gfs_vertical_f006.png" alt="VIMFC f006"></div>
+              <div class="card"><h3>VIMFC — +12h</h3><img src="maps/vimfc_gfs_vertical_f012.png" alt="VIMFC f012"></div>
+              <div class="card"><h3>VIMFC — +24h</h3><img src="maps/vimfc_gfs_vertical_f024.png" alt="VIMFC f024"></div>
+              <div class="card"><h3>Surface MFC — +00h</h3><img src="maps/mfc_surface_gfs_surface_f000.png" alt="Surface MFC f000"></div>
+              <div class="card"><h3>Surface MFC — +06h</h3><img src="maps/mfc_surface_gfs_surface_f006.png" alt="Surface MFC f006"></div>
+              <div class="card"><h3>Surface MFC — +12h</h3><img src="maps/mfc_surface_gfs_surface_f012.png" alt="Surface MFC f012"></div>
+              <div class="card"><h3>Surface MFC — +24h</h3><img src="maps/mfc_surface_gfs_surface_f024.png" alt="Surface MFC f024"></div>
+            </div>
+          </body>
+          </html>
+          EOF
+
+      - name: Commit and push generated maps to repository
+        run: |
+          git config --local user.email "github-actions[bot]@users.noreply.github.com"
+          git config --local user.name "github-actions[bot]"
+          git add public/
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update GFS MFC/VIMFC maps [skip ci]" && git push)
