@@ -176,12 +176,16 @@
 
   <script>
     let currentFhr = '000';
-    const runDate = new Date("2026-12-03 05:28 UTC".replace(" UTC", ":00Z"));
+    const runDate = new Date("2026-12-03T05:28:00Z");
 
     function updateClockAndLead() {
       const now = new Date();
-      const ksaStr = now.toLocaleTimeString('ar-SA', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' });
-      document.getElementById('now-ksa').innerHTML = ;
+      const ksaStr = now.toLocaleTimeString('ar-SA', {
+        timeZone: 'Asia/Riyadh',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+      document.getElementById('now-ksa').innerHTML = `الوقت الآن (KSA): <strong>${ksaStr}</strong>`;
 
       const validTime = new Date(runDate.getTime() + parseInt(currentFhr, 10) * 3600 * 1000);
       const diffHours = Math.round((validTime - now) / (3600 * 1000));
@@ -189,10 +193,10 @@
 
       if (diffHours >= 0) {
         badge.className = 'lead-pill lead-future';
-        badge.textContent = ;
+        badge.textContent = `توقع قادم (+${diffHours} س عن الآن)`;
       } else {
         badge.className = 'lead-pill lead-past';
-        badge.textContent = ;
+        badge.textContent = `فترة سابقة (${diffHours} س عن الآن)`;
       }
     }
 
@@ -200,13 +204,15 @@
       currentFhr = fhr;
       document.querySelectorAll('.fhr-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
-      document.getElementById('img-pwat').src = ;
-      document.getElementById('img-vimfc').src = ;
-      document.getElementById('img-smfc').src = ;
-      document.getElementById('img-omega700').src = ;
-      document.getElementById('img-omega500').src = ;
-      document.getElementById('img-cape').src = ;
-      document.getElementById('img-apcp').src = ;
+
+      document.getElementById('img-pwat').src = `maps/pwat_f${fhr}.png`;
+      document.getElementById('img-vimfc').src = `maps/vimfc_gfs_vertical_f${fhr}.png`;
+      document.getElementById('img-smfc').src = `maps/mfc_surface_gfs_surface_f${fhr}.png`;
+      document.getElementById('img-omega700').src = `maps/omega_700_f${fhr}.png`;
+      document.getElementById('img-omega500').src = `maps/omega_500_f${fhr}.png`;
+      document.getElementById('img-cape').src = `maps/cape_cin_f${fhr}.png`;
+      document.getElementById('img-apcp').src = `maps/apcp_f${fhr}.png`;
+
       updateClockAndLead();
     }
 
