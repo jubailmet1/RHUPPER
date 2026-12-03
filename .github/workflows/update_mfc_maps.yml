@@ -2,14 +2,13 @@ name: GFS MFC & VIMFC Automated Pipeline
 
 on:
   schedule:
-    # Runs every 6 hours (at 04:30, 10:30, 16:30, 22:30 UTC) ~4.5h after GFS cycles (00, 06, 12, 18 UTC)
-    - cron: '30 4,10,16,22 * * *'
+    - cron: '45 4,10,16,22 * * *'
   workflow_dispatch:
     inputs:
       fhrs:
-        description: 'Forecast hours (comma-separated, e.g. 000,006,012,024)'
+        description: 'Forecast hours (comma-separated)'
         required: false
-        default: '000,006,012,024'
+        default: '000,006,012,018,024,036,048'
       vectors:
         description: 'Vector overlay (none, wind, flux)'
         required: false
@@ -40,68 +39,257 @@ jobs:
         run: |
           conda install -y -c conda-forge xarray cfgrib eccodes matplotlib cartopy scipy metpy numpy netcdf4 curl
 
-      - name: Download latest GFS data & generate maps
+      - name: Download latest GFS data & generate all diagnostic maps
         shell: bash -el {0}
         run: |
-          FHRS="${{ github.event.inputs.fhrs || '000,006,012,024' }}"
+          FHRS="${{ github.event.inputs.fhrs || '000,006,012,018,024,036,048' }}"
           VECTORS="${{ github.event.inputs.vectors || 'flux' }}"
+          FILE_LIST=$(echo "$FHRS" | awk -F',' '{for(i=1;i<=NF;i++){gsub(/ /,"",$i); printf "gfs_vertical_f%03d.grib2%s", $i, (i<NF?",":"")}}')
+          SURF_LIST=$(echo "$FHRS" | awk -F',' '{for(i=1;i<=NF;i++){gsub(/ /,"",$i); printf "gfs_surface_f%03d.grib2%s", $i, (i<NF?",":"")}}')
 
           mkdir -p public/maps public/data
 
-          # 1. Download Vertical (Pressure levels) & Generate VIMFC maps
+          # 1. VIMFC + IVT Vectors
           python mfc_gulf_v2.py --download vertical --auto-latest --fhrs "$FHRS" --out gfs_vertical
           python mfc_gulf_v2.py --mode vertical \
-            --files gfs_vertical_f000.grib2,gfs_vertical_f006.grib2,gfs_vertical_f012.grib2,gfs_vertical_f024.grib2 \
+            --files "$FILE_LIST" \
             --smooth 1 --vectors "$VECTORS" --isobars --terrain --stations \
             --out public/maps/vimfc --nc-out public/data/vimfc
 
-          # 2. Download Surface & Generate Surface MFC maps
+          # 2. Surface MFC + Wind Vectors
           python mfc_gulf_v2.py --download surface --auto-latest --fhrs "$FHRS" --out gfs_surface
           python mfc_gulf_v2.py --mode surface \
-            --files gfs_surface_f000.grib2,gfs_surface_f006.grib2,gfs_surface_f012.grib2,gfs_surface_f024.grib2 \
+            --files "$SURF_LIST" \
             --smooth 1 --vectors wind --isobars --terrain --stations \
             --out public/maps/mfc_surface --nc-out public/data/mfc_surface
 
-          # Clean up raw GRIB2 files before committing
-          rm -f *.grib2
+          # 3. PWAT, Omega 700/500 hPa, CAPE/CIN, and Precipitation Accumulation
+          python gfs_convective_suite.py "$FHRS"
 
-          # Ensure generated PNGs and NCs are moved into public/
+          rm -f *.grib2
           mv -f *.png public/maps/ 2>/dev/null || true
           mv -f *.nc public/data/ 2>/dev/null || true
 
-      - name: Generate lightweight index.html viewer for Netlify
+      - name: Generate interactive 6-step diagnostic viewer for Netlify
         shell: bash -el {0}
         run: |
-          cat << 'EOF' > public/index.html
+          RUN_UTC=$(date -u +"%Y-%m-%d %H:%M UTC")
+          cat << EOF > public/index.html
           <!DOCTYPE html>
           <html lang="ar" dir="rtl">
           <head>
             <meta charset="UTF-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-            <title>خرائط تقارب التدفق الرطوبي (MFC / VIMFC) - الخليج العربي</title>
+            <title>منظومة تحليل الرطوبة والحمل الحراري (GFS 0.25°) — الخليج العربي</title>
             <style>
-              body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #f8fafc; margin: 0; padding: 20px; }
-              h1 { text-align: center; font-size: 1.5rem; margin-bottom: 10px; }
-              p.sub { text-align: center; color: #94a3b8; margin-bottom: 24px; }
-              .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(460px, 1fr)); gap: 20px; max-width: 1500px; margin: auto; }
-              .card { background: #1e293b; border-radius: 10px; padding: 14px; border: 1px solid #334155; }
-              .card h3 { margin: 0 0 10px; font-size: 1.05rem; color: #38bdf8; }
-              .card img { width: 100%; border-radius: 6px; display: block; }
+              :root {
+                --bg: #0f172a;
+                --panel: #1e293b;
+                --border: #334155;
+                --accent: #38bdf8;
+                --future: #22c55e;
+                --past: #f59e0b;
+                --text: #f8fafc;
+                --muted: #94a3b8;
+              }
+              body {
+                font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+                background: var(--bg);
+                color: var(--text);
+                margin: 0;
+                padding: 18px;
+              }
+              header {
+                max-width: 1500px;
+                margin: 0 auto 20px auto;
+                text-align: center;
+              }
+              h1 { font-size: 1.45rem; margin: 0 0 6px 0; }
+              p.sub { color: var(--muted); margin: 0 0 12px 0; font-size: 0.92rem; }
+              .clock-bar {
+                display: inline-flex;
+                flex-wrap: wrap;
+                justify-content: center;
+                gap: 14px;
+                background: #131c31;
+                border: 1px solid var(--border);
+                padding: 8px 16px;
+                border-radius: 8px;
+                font-size: 0.88rem;
+                margin-bottom: 14px;
+              }
+              .lead-pill {
+                font-weight: 700;
+                padding: 2px 10px;
+                border-radius: 999px;
+              }
+              .lead-future { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+              .lead-past { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+              .fhr-bar {
+                display: flex;
+                justify-content: center;
+                gap: 8px;
+                flex-wrap: wrap;
+                background: var(--panel);
+                padding: 10px;
+                border-radius: 10px;
+                border: 1px solid var(--border);
+                max-width: 780px;
+                margin: 0 auto;
+              }
+              .fhr-btn {
+                background: #0f172a;
+                color: var(--text);
+                border: 1px solid var(--border);
+                padding: 8px 14px;
+                border-radius: 7px;
+                cursor: pointer;
+                font-weight: 700;
+                font-size: 0.92rem;
+              }
+              .fhr-btn.active {
+                background: var(--accent);
+                color: #0f172a;
+                border-color: var(--accent);
+              }
+              .grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
+                gap: 18px;
+                max-width: 1500px;
+                margin: 0 auto;
+              }
+              .card {
+                background: var(--panel);
+                border-radius: 10px;
+                padding: 14px;
+                border: 1px solid var(--border);
+              }
+              .step-badge {
+                display: inline-block;
+                background: rgba(56, 189, 248, 0.15);
+                color: var(--accent);
+                padding: 2px 10px;
+                border-radius: 999px;
+                font-size: 0.8rem;
+                font-weight: 700;
+                margin-bottom: 6px;
+              }
+              .card h3 { margin: 0 0 4px 0; font-size: 1.05rem; color: #fff; }
+              .card p.desc { margin: 0 0 10px 0; font-size: 0.85rem; color: var(--muted); }
+              .card img { width: 100%; border-radius: 6px; display: block; background: #0f172a; }
             </style>
           </head>
           <body>
-            <h1>تحليل تقارب التدفق الرطوبي (GFS 0.25°) — الخليج العربي والجزيرة العربية</h1>
-            <p class="sub">تحديث تلقائي كل 6 ساعات via GitHub Actions + Netlify</p>
+            <header>
+              <h1>التحليل الرطوبي والديناميكي المتكامل (GFS 0.25°) — الخليج العربي والجزيرة العربية</h1>
+              <p class="sub">أفق تنبؤي يمتد حتى +48 ساعة مع بيان الفارق الزمني لكل فترة مقارنة بالوقت الحالي</p>
+              <div class="clock-bar">
+                <span>آخر توليد للخرائط: <strong>${RUN_UTC}</strong></span>
+                <span id="now-ksa">الوقت الآن (KSA): --:--</span>
+                <span id="lead-status" class="lead-pill">جاري الحساب...</span>
+              </div>
+              <div class="fhr-bar">
+                <button class="fhr-btn active" onclick="setFhr('000', this)">+00h</button>
+                <button class="fhr-btn" onclick="setFhr('006', this)">+06h</button>
+                <button class="fhr-btn" onclick="setFhr('012', this)">+12h</button>
+                <button class="fhr-btn" onclick="setFhr('018', this)">+18h</button>
+                <button class="fhr-btn" onclick="setFhr('024', this)">+24h</button>
+                <button class="fhr-btn" onclick="setFhr('036', this)">+36h</button>
+                <button class="fhr-btn" onclick="setFhr('048', this)">+48h</button>
+              </div>
+            </header>
+
             <div class="grid">
-              <div class="card"><h3>VIMFC — +00h</h3><img src="maps/vimfc_gfs_vertical_f000.png" alt="VIMFC f000"></div>
-              <div class="card"><h3>VIMFC — +06h</h3><img src="maps/vimfc_gfs_vertical_f006.png" alt="VIMFC f006"></div>
-              <div class="card"><h3>VIMFC — +12h</h3><img src="maps/vimfc_gfs_vertical_f012.png" alt="VIMFC f012"></div>
-              <div class="card"><h3>VIMFC — +24h</h3><img src="maps/vimfc_gfs_vertical_f024.png" alt="VIMFC f024"></div>
-              <div class="card"><h3>Surface MFC — +00h</h3><img src="maps/mfc_surface_gfs_surface_f000.png" alt="Surface MFC f000"></div>
-              <div class="card"><h3>Surface MFC — +06h</h3><img src="maps/mfc_surface_gfs_surface_f006.png" alt="Surface MFC f006"></div>
-              <div class="card"><h3>Surface MFC — +12h</h3><img src="maps/mfc_surface_gfs_surface_f012.png" alt="Surface MFC f012"></div>
-              <div class="card"><h3>Surface MFC — +24h</h3><img src="maps/mfc_surface_gfs_surface_f024.png" alt="Surface MFC f024"></div>
+              <div class="card">
+                <span class="step-badge">الخطوة 1 • PWAT</span>
+                <h3>الماء المتساقط القابل للهطول (PWAT + MSLP)</h3>
+                <p class="desc">هل العمود الجوي غني بالرطوبة؟</p>
+                <img id="img-pwat" src="maps/pwat_f000.png" alt="PWAT">
+              </div>
+
+              <div class="card">
+                <span class="step-badge">الخطوة 2 و 3 • IVT + VIMFC</span>
+                <h3>التقارب الرطوبي المتكامل رأسياً ومتجهات النقل (VIMFC + IVT)</h3>
+                <p class="desc">ما مصدر الرطوبة واتجاهها؟ وأين تتقارب في العمود الجوي؟</p>
+                <img id="img-vimfc" src="maps/vimfc_gfs_vertical_f000.png" alt="VIMFC">
+              </div>
+
+              <div class="card">
+                <span class="step-badge">الخطوة 3 • Surface MFC</span>
+                <h3>تقارب التدفق الرطوبي السطحي (Surface MFC + Wind)</h3>
+                <p class="desc">أين تتقارب الكتل الرطبة قرب السطح والطبقة الحدودية؟</p>
+                <img id="img-smfc" src="maps/mfc_surface_gfs_surface_f000.png" alt="Surface MFC">
+              </div>
+
+              <div class="card">
+                <span class="step-badge">الخطوة 4 • Omega 700 hPa</span>
+                <h3>الحركة الرأسية عند مستوى 700 hPa (Omega)</h3>
+                <p class="desc">أين توجد الحركة الصاعدة (القيم السالبة) وهل تتزامن مع التقارب؟</p>
+                <img id="img-omega700" src="maps/omega_700_f000.png" alt="Omega 700">
+              </div>
+
+              <div class="card">
+                <span class="step-badge">الخطوة 4 • Omega 500 hPa</span>
+                <h3>الحركة الرأسية عند مستوى 500 hPa (Omega)</h3>
+                <p class="desc">امتداد الصعود الرأسي في منتصف التروبوسفير لدعم التطور الركامي</p>
+                <img id="img-omega500" src="maps/omega_500_f000.png" alt="Omega 500">
+              </div>
+
+              <div class="card">
+                <span class="step-badge">الخطوة 5 • CAPE & CIN</span>
+                <h3>طاقة الحمل المتاحة والمانع الحراري (CAPE & CIN)</h3>
+                <p class="desc">هل توجد قابلية للحمل الحراري؟ وهل توجد عوائق تمنع تطوره؟</p>
+                <img id="img-cape" src="maps/cape_cin_f000.png" alt="CAPE CIN">
+              </div>
+
+              <div class="card">
+                <span class="step-badge">الخطوة 6 • Precipitation</span>
+                <h3>تراكم الهطول المتوقع من النموذج (APCP)</h3>
+                <p class="desc">هل تتفق استجابة النموذج للهطول مع المؤشرات الخمسة السابقة؟</p>
+                <img id="img-apcp" src="maps/apcp_f000.png" alt="Precipitation">
+              </div>
             </div>
+
+            <script>
+              let currentFhr = '000';
+              const runDate = new Date("${RUN_UTC}".replace(" UTC", ":00Z"));
+
+              function updateClockAndLead() {
+                const now = new Date();
+                const ksaStr = now.toLocaleTimeString('ar-SA', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' });
+                document.getElementById('now-ksa').innerHTML = `الوقت الآن (KSA): <strong>${ksaStr}</strong>`;
+
+                const validTime = new Date(runDate.getTime() + parseInt(currentFhr, 10) * 3600 * 1000);
+                const diffHours = Math.round((validTime - now) / (3600 * 1000));
+                const badge = document.getElementById('lead-status');
+
+                if (diffHours >= 0) {
+                  badge.className = 'lead-pill lead-future';
+                  badge.textContent = `توقع قادم بعد ${diffHours} ساعة من الآن`;
+                } else {
+                  badge.className = 'lead-pill lead-past';
+                  badge.textContent = `قبل الوقت الحالي بـ ${Math.abs(diffHours)} ساعة`;
+                }
+              }
+
+              function setFhr(fhr, btn) {
+                currentFhr = fhr;
+                document.querySelectorAll('.fhr-btn').forEach(b => b.classList.remove('active'));
+                btn.classList.add('active');
+                document.getElementById('img-pwat').src = `maps/pwat_f${fhr}.png`;
+                document.getElementById('img-vimfc').src = `maps/vimfc_gfs_vertical_f${fhr}.png`;
+                document.getElementById('img-smfc').src = `maps/mfc_surface_gfs_surface_f${fhr}.png`;
+                document.getElementById('img-omega700').src = `maps/omega_700_f${fhr}.png`;
+                document.getElementById('img-omega500').src = `maps/omega_500_f${fhr}.png`;
+                document.getElementById('img-cape').src = `maps/cape_cin_f${fhr}.png`;
+                document.getElementById('img-apcp').src = `maps/apcp_f${fhr}.png`;
+                updateClockAndLead();
+              }
+
+              updateClockAndLead();
+              setInterval(updateClockAndLead, 60000);
+            </script>
           </body>
           </html>
           EOF
@@ -111,4 +299,4 @@ jobs:
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git add -f public/
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update GFS MFC/VIMFC maps [skip ci]" && git push)
+          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update extended 48h 6-step GFS maps [skip ci]" && git push)
