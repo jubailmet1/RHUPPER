@@ -51,10 +51,12 @@ def download_suite_grib(date_str, cyc_str, fhr, out_file):
     url = (
         f"https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?"
         f"file=gfs.t{cyc_str}z.pgrb2.0p25.f{fhr}"
-        f"&lev_700_mb=on&lev_500_mb=on&lev_surface=on"
+        f"&lev_850_mb=on&lev_700_mb=on&lev_500_mb=on&lev_250_mb=on&lev_200_mb=on"
+        f"&lev_surface=on"
         f"&lev_entire_atmosphere=on&lev_entire_atmosphere_%5C%28considered_as_a_single_layer%5C%29=on"
         f"&lev_mean_sea_level=on"
         f"&var_PWAT=on&var_VVEL=on&var_CAPE=on&var_CIN=on&var_APCP=on&var_PRMSL=on"
+        f"&var_UGRD=on&var_VGRD=on"
         f"&subregion=&leftlon=30&rightlon=70&toplat=40&bottomlat=10"
         f"&dir=%2Fgfs.{date_str}%2F{cyc_str}%2Fatmos"
     )
@@ -195,6 +197,64 @@ def generate_for_fhr(date_str, cyc_str, fhr):
                 transform=ccrs.PlateCarree())
         ax.set_title(f"6. Model Precipitation Accumulation (APCP)\n{subtitle}", fontsize=10.5, weight="bold")
         save_fig(fig, f"public/maps/apcp_f{fhr}.png")
+
+    # 5. Jet Coupling Index (Upper Jet 250/200 hPa + LLJ 850 hPa)
+    u_ds = open_var(grib_file, {"shortName": "u", "typeOfLevel": "isobaricInhPa"})
+    v_ds = open_var(grib_file, {"shortName": "v", "typeOfLevel": "isobaricInhPa"})
+    if u_ds is not None and v_ds is not None and "u" in u_ds and "v" in v_ds:
+        try:
+            u850 = gaussian_filter(u_ds["u"].sel(isobaricInhPa=850).values, sigma=1.0)
+            v850 = gaussian_filter(v_ds["v"].sel(isobaricInhPa=850).values, sigma=1.0)
+            spd850 = np.hypot(u850, v850)
+
+            up_levels = [lvl for lvl in [250, 200] if lvl in u_ds["isobaricInhPa"].values]
+            u_up_list = [gaussian_filter(u_ds["u"].sel(isobaricInhPa=lvl).values, sigma=1.2) for lvl in up_levels]
+            v_up_list = [gaussian_filter(v_ds["v"].sel(isobaricInhPa=lvl).values, sigma=1.2) for lvl in up_levels]
+            u_up = np.mean(u_up_list, axis=0)
+            v_up = np.mean(v_up_list, axis=0)
+            spd_up = np.hypot(u_up, v_up)
+
+            upper_factor = np.clip((spd_up - 25.0) / 25.0, 0.0, 1.5)
+            llj_factor = np.clip((spd850 - 10.0) / 10.0, 0.0, 1.5)
+            coupling_idx = gaussian_filter(upper_factor * llj_factor * 10.0, sigma=1.0)
+
+            lats, lons = u_ds["latitude"].values, u_ds["longitude"].values
+            fig = plt.figure(figsize=(10, 7.2))
+            ax = plt.axes(projection=ccrs.PlateCarree())
+            setup_map(ax)
+
+            levels = np.linspace(0.5, 10.0, 20)
+            cf = ax.contourf(
+                lons, lats, coupling_idx,
+                levels=levels, cmap="inferno", extend="max",
+                transform=ccrs.PlateCarree()
+            )
+            plt.colorbar(
+                cf, ax=ax, orientation="horizontal", pad=0.06, aspect=35,
+                label="Jet Coupling Index (Upper 250/200 hPa × LLJ 850 hPa)"
+            )
+
+            cs_up = ax.contour(
+                lons, lats, spd_up,
+                levels=[30, 40, 50], colors="#38bdf8", linewidths=1.0,
+                transform=ccrs.PlateCarree()
+            )
+            ax.clabel(cs_up, inline=True, fontsize=6.5, fmt="Jet %d m/s")
+
+            step = 6
+            ax.quiver(
+                lons[::step], lats[::step], u850[::step, ::step], v850[::step, ::step],
+                color="#ffffff", scale=260, width=0.0024, headwidth=3.5,
+                transform=ccrs.PlateCarree(), zorder=6
+            )
+
+            ax.set_title(
+                f"Jet Coupling Index (Upper Jet 250/200 hPa + LLJ 850 hPa)\n{subtitle}",
+                fontsize=10.5, weight="bold"
+            )
+            save_fig(fig, f"public/maps/jet_coupling_f{fhr}.png")
+        except Exception as e:
+            print(f"Jet Coupling error: {e}")
 
     if os.path.exists(grib_file):
         os.remove(grib_file)
