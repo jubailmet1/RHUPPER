@@ -63,7 +63,7 @@ jobs:
             --smooth 1 --vectors wind --isobars --terrain --stations \
             --out public/maps/mfc_surface --nc-out public/data/mfc_surface
 
-          # 3. PWAT, Omega 700/500 hPa, CAPE/CIN, and Precipitation Accumulation
+          # 3. PWAT, Omega 700/500 hPa, CAPE/CIN, APCP, and Jet Coupling Index
           python gfs_convective_suite.py "$FHRS"
 
           rm -f *.grib2
@@ -244,6 +244,13 @@ jobs:
               </div>
 
               <div class="card">
+                <span class="step-badge">الاقتران النفاث • Jet Coupling</span>
+                <h3>مؤشر الاقتران النفاث العلوي–السفلي (250/200 + 850 hPa)</h3>
+                <p class="desc">تزامن التيار النفاث العلوي مع التيار النفاث المنخفض وضخ الرطوبة</p>
+                <img id="img-jet" src="maps/jet_coupling_f000.png" alt="Jet Coupling Index">
+              </div>
+
+              <div class="card">
                 <span class="step-badge">الخطوة 6 • Precipitation</span>
                 <h3>تراكم الهطول المتوقع من النموذج (APCP)</h3>
                 <p class="desc">هل تتفق استجابة النموذج للهطول مع المؤشرات الخمسة السابقة؟</p>
@@ -283,6 +290,7 @@ jobs:
                 document.getElementById('img-omega700').src = `maps/omega_700_f${fhr}.png`;
                 document.getElementById('img-omega500').src = `maps/omega_500_f${fhr}.png`;
                 document.getElementById('img-cape').src = `maps/cape_cin_f${fhr}.png`;
+                document.getElementById('img-jet').src = `maps/jet_coupling_f${fhr}.png`;
                 document.getElementById('img-apcp').src = `maps/apcp_f${fhr}.png`;
                 updateClockAndLead();
               }
@@ -299,4 +307,10 @@ jobs:
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
           git add -f public/
-          git diff --quiet && git diff --staged --quiet || (git commit -m "Auto-update extended 48h 6-step GFS maps [skip ci]" && git push)
+
+          if ! git diff --staged --quiet; then
+            git commit -m "Auto-update extended 48h 6-step GFS maps [skip ci]"
+          fi
+
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main
