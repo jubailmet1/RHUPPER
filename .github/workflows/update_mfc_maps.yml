@@ -76,17 +76,18 @@ jobs:
           python - << 'EOF'
           from datetime import datetime, timezone
 
-          run_utc = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-          iso_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:00Z")
+          now_utc = datetime.now(timezone.utc)
+          run_utc = now_utc.strftime("%Y-%m-%d %H:%M UTC")
+          iso_utc = now_utc.strftime("%Y-%m-%dT%H:%M:00Z")
 
-          html = f"""<!DOCTYPE html>
+          template = """<!DOCTYPE html>
           <html lang="ar" dir="rtl">
           <head>
             <meta charset="UTF-8" />
             <meta name="viewport" content="width=device-width, initial-scale=1.0" />
             <title>منظومة تحليل الرطوبة والحمل الحراري (GFS 0.25°) — الخليج العربي</title>
             <style>
-              :root {{
+              :root {
                 --bg: #0f172a;
                 --panel: #1e293b;
                 --border: #334155;
@@ -95,22 +96,22 @@ jobs:
                 --past: #f59e0b;
                 --text: #f8fafc;
                 --muted: #94a3b8;
-              }}
-              body {{
+              }
+              body {
                 font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
                 background: var(--bg);
                 color: var(--text);
                 margin: 0;
                 padding: 18px;
-              }}
-              header {{
+              }
+              header {
                 max-width: 1500px;
                 margin: 0 auto 20px auto;
                 text-align: center;
-              }}
-              h1 {{ font-size: 1.45rem; margin: 0 0 6px 0; }}
-              p.sub {{ color: var(--muted); margin: 0 0 12px 0; font-size: 0.92rem; }}
-              .clock-bar {{
+              }
+              h1 { font-size: 1.45rem; margin: 0 0 6px 0; }
+              p.sub { color: var(--muted); margin: 0 0 12px 0; font-size: 0.92rem; }
+              .clock-bar {
                 display: inline-flex;
                 flex-wrap: wrap;
                 justify-content: center;
@@ -121,15 +122,15 @@ jobs:
                 border-radius: 8px;
                 font-size: 0.88rem;
                 margin-bottom: 14px;
-              }}
-              .lead-pill {{
+              }
+              .lead-pill {
                 font-weight: 700;
                 padding: 2px 10px;
                 border-radius: 999px;
-              }}
-              .lead-future {{ background: rgba(34, 197, 94, 0.18); color: #86efac; }}
-              .lead-past {{ background: rgba(245, 158, 11, 0.18); color: #fcd34d; }}
-              .fhr-bar {{
+              }
+              .lead-future { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+              .lead-past { background: rgba(245, 158, 11, 0.18); color: #fcd34d; }
+              .fhr-bar {
                 display: flex;
                 justify-content: center;
                 gap: 8px;
@@ -140,8 +141,8 @@ jobs:
                 border: 1px solid var(--border);
                 max-width: 780px;
                 margin: 0 auto;
-              }}
-              .fhr-btn {{
+              }
+              .fhr-btn {
                 background: #0f172a;
                 color: var(--text);
                 border: 1px solid var(--border);
@@ -150,26 +151,26 @@ jobs:
                 cursor: pointer;
                 font-weight: 700;
                 font-size: 0.92rem;
-              }}
-              .fhr-btn.active {{
+              }
+              .fhr-btn.active {
                 background: var(--accent);
                 color: #0f172a;
                 border-color: var(--accent);
-              }}
-              .grid {{
+              }
+              .grid {
                 display: grid;
                 grid-template-columns: repeat(auto-fit, minmax(460px, 1fr));
                 gap: 18px;
                 max-width: 1500px;
                 margin: 0 auto;
-              }}
-              .card {{
+              }
+              .card {
                 background: var(--panel);
                 border-radius: 10px;
                 padding: 14px;
                 border: 1px solid var(--border);
-              }}
-              .step-badge {{
+              }
+              .step-badge {
                 display: inline-block;
                 background: rgba(56, 189, 248, 0.15);
                 color: var(--accent);
@@ -178,10 +179,10 @@ jobs:
                 font-size: 0.8rem;
                 font-weight: 700;
                 margin-bottom: 6px;
-              }}
-              .card h3 {{ margin: 0 0 4px 0; font-size: 1.05rem; color: #fff; }}
-              .card p.desc {{ margin: 0 0 10px 0; font-size: 0.85rem; color: var(--muted); }}
-              .card img {{ width: 100%; border-radius: 6px; display: block; background: #0f172a; }}
+              }
+              .card h3 { margin: 0 0 4px 0; font-size: 1.05rem; color: #fff; }
+              .card p.desc { margin: 0 0 10px 0; font-size: 0.85rem; color: var(--muted); }
+              .card img { width: 100%; border-radius: 6px; display: block; background: #0f172a; }
             </style>
           </head>
           <body>
@@ -189,7 +190,7 @@ jobs:
               <h1>التحليل الرطوبي والديناميكي المتكامل (GFS 0.25°) — الخليج العربي والجزيرة العربية</h1>
               <p class="sub">أفق تنبؤي يمتد حتى +48 ساعة مع بيان الفارق الزمني لكل فترة مقارنة بالوقت الحالي</p>
               <div class="clock-bar">
-                <span>آخر توليد للخرائط: <strong>{run_utc}</strong></span>
+                <span>آخر توليد للخرائط: <strong>__RUN_UTC__</strong></span>
                 <span id="now-ksa">الوقت الآن (KSA): --:--</span>
                 <span id="lead-status" class="lead-pill">جاري الحساب...</span>
               </div>
@@ -264,44 +265,50 @@ jobs:
 
             <script>
               let currentFhr = '000';
-              const runDate = new Date("{iso_utc}");
+              const runDate = new Date("__ISO_UTC__");
 
-              function updateClockAndLead() {{
+              function updateClockAndLead() {
                 const now = new Date();
-                const ksaStr = now.toLocaleTimeString('ar-SA', {{
+                const ksaStr = now.toLocaleTimeString('ar-SA', {
                   timeZone: 'Asia/Riyadh',
                   hour: '2-digit',
                   minute: '2-digit'
-                }});
-                document.getElementById('now-ksa').innerHTML = `الوقت الآن (KSA): <strong>${{ksaStr}}</strong>`;
+                });
+                document.getElementById('now-ksa').innerHTML = `الوقت الآن (KSA): <strong>${ksaStr}</strong>`;
 
                 const validTime = new Date(runDate.getTime() + parseInt(currentFhr, 10) * 3600 * 1000);
                 const diffHours = Math.round((validTime - now) / (3600 * 1000));
                 const badge = document.getElementById('lead-status');
 
-                if (diffHours >= 0) {{
-                  badge.className = 'lead-pill lead-future';
-                  badge.textContent = `توقع قادم بعد ${{diffHours}} ساعة من الآن`;
-                }} else {{
+                if (Number.isNaN(diffHours)) {
                   badge.className = 'lead-pill lead-past';
-                  badge.textContent = `قبل الوقت الحالي بـ ${{Math.abs(diffHours)}} ساعة`;
-                }}
-              }}
+                  badge.textContent = 'تعذر حساب الفارق الزمني';
+                  return;
+                }
 
-              function setFhr(fhr, btn) {{
+                if (diffHours >= 0) {
+                  badge.className = 'lead-pill lead-future';
+                  badge.textContent = `توقع قادم بعد ${diffHours} ساعة من الآن`;
+                } else {
+                  badge.className = 'lead-pill lead-past';
+                  badge.textContent = `قبل الوقت الحالي بـ ${Math.abs(diffHours)} ساعة`;
+                }
+              }
+
+              function setFhr(fhr, btn) {
                 currentFhr = fhr;
                 document.querySelectorAll('.fhr-btn').forEach(b => b.classList.remove('active'));
                 btn.classList.add('active');
-                document.getElementById('img-pwat').src = `maps/pwat_f${{fhr}}.png`;
-                document.getElementById('img-vimfc').src = `maps/vimfc_gfs_vertical_f${{fhr}}.png`;
-                document.getElementById('img-smfc').src = `maps/mfc_surface_gfs_surface_f${{fhr}}.png`;
-                document.getElementById('img-omega700').src = `maps/omega_700_f${{fhr}}.png`;
-                document.getElementById('img-omega500').src = `maps/omega_500_f${{fhr}}.png`;
-                document.getElementById('img-cape').src = `maps/cape_cin_f${{fhr}}.png`;
-                document.getElementById('img-jet').src = `maps/jet_coupling_f${{fhr}}.png`;
-                document.getElementById('img-apcp').src = `maps/apcp_f${{fhr}}.png`;
+                document.getElementById('img-pwat').src = `maps/pwat_f${fhr}.png`;
+                document.getElementById('img-vimfc').src = `maps/vimfc_gfs_vertical_f${fhr}.png`;
+                document.getElementById('img-smfc').src = `maps/mfc_surface_gfs_surface_f${fhr}.png`;
+                document.getElementById('img-omega700').src = `maps/omega_700_f${fhr}.png`;
+                document.getElementById('img-omega500').src = `maps/omega_500_f${fhr}.png`;
+                document.getElementById('img-cape').src = `maps/cape_cin_f${fhr}.png`;
+                document.getElementById('img-jet').src = `maps/jet_coupling_f${fhr}.png`;
+                document.getElementById('img-apcp').src = `maps/apcp_f${fhr}.png`;
                 updateClockAndLead();
-              }}
+              }
 
               updateClockAndLead();
               setInterval(updateClockAndLead, 60000);
@@ -310,6 +317,7 @@ jobs:
           </html>
           """
 
+          html = template.replace("__RUN_UTC__", run_utc).replace("__ISO_UTC__", iso_utc)
           with open("public/index.html", "w", encoding="utf-8") as f:
               f.write(html.strip() + "\n")
           EOF
