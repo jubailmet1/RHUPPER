@@ -1,4 +1,4 @@
-name: GFS MFC & VIMFC Automated Pipeline
+طname: GFS MFC & VIMFC Automated Pipeline
 
 on:
   schedule:
@@ -260,16 +260,28 @@ jobs:
 
             <script>
               let currentFhr = '000';
-              const runDate = new Date("${RUN_UTC}".replace(" UTC", ":00Z"));
+              const rawRunUtc = "${RUN_UTC}".replace(" UTC", "").trim();
+              const isoRunUtc = rawRunUtc.includes("T") ? rawRunUtc : rawRunUtc.replace(" ", "T") + ":00Z";
+              const runDate = new Date(isoRunUtc);
 
               function updateClockAndLead() {
                 const now = new Date();
-                const ksaStr = now.toLocaleTimeString('ar-SA', { timeZone: 'Asia/Riyadh', hour: '2-digit', minute: '2-digit' });
+                const ksaStr = now.toLocaleTimeString('ar-SA', {
+                  timeZone: 'Asia/Riyadh',
+                  hour: '2-digit',
+                  minute: '2-digit'
+                });
                 document.getElementById('now-ksa').innerHTML = `الوقت الآن (KSA): <strong>${ksaStr}</strong>`;
 
                 const validTime = new Date(runDate.getTime() + parseInt(currentFhr, 10) * 3600 * 1000);
                 const diffHours = Math.round((validTime - now) / (3600 * 1000));
                 const badge = document.getElementById('lead-status');
+
+                if (Number.isNaN(diffHours)) {
+                  badge.className = 'lead-pill lead-past';
+                  badge.textContent = 'تعذر حساب الفارق الزمني';
+                  return;
+                }
 
                 if (diffHours >= 0) {
                   badge.className = 'lead-pill lead-future';
