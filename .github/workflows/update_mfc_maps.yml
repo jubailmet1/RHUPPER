@@ -329,7 +329,7 @@ jobs:
           git add -f public/
 
           if ! git diff --staged --quiet; then
-            git commit -m "Auto-update extended 48h 6-step GFS maps [skip ci]"
+            git commit -m "Auto-update extended 48h 6-step GFS maps "
           fi
 
           git pull --rebase --autostash origin main
